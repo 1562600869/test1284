@@ -33,7 +33,7 @@
   let matchedCount = 0;
   let steps = 0;
   let bestSteps = null;
-  let lockBoard = false;
+  let isLocked = false;
   let cardSize = 0;
 
   function init() {
@@ -87,7 +87,7 @@
     flipped = [];
     matchedCount = 0;
     steps = 0;
-    lockBoard = false;
+    isLocked = false;
     stepsEl.textContent = '0';
     overlay.classList.add('hidden');
   }
@@ -203,58 +203,65 @@
     }
   }
 
-  function getCardAtPosition(clientX, clientY) {
-    const rect = canvas.getBoundingClientRect();
-    const scaleX = canvas.width / rect.width;
-    const scaleY = canvas.height / rect.height;
-    const canvasX = (clientX - rect.left) * scaleX;
-    const canvasY = (clientY - rect.top) * scaleY;
+  function handleClick(e) {
+    if (isLocked) return;
 
-    for (let i = 0; i < cards.length; i++) {
-      const card = cards[i];
-      const { x, y } = getCardPos(card);
+    var clientX, clientY;
+    if (e.changedTouches && e.changedTouches.length > 0) {
+      clientX = e.changedTouches[0].clientX;
+      clientY = e.changedTouches[0].clientY;
+    } else if (e.clientX !== undefined) {
+      clientX = e.clientX;
+      clientY = e.clientY;
+    } else {
+      return;
+    }
+
+    var rect = canvas.getBoundingClientRect();
+    var scaleX = canvas.width / rect.width;
+    var scaleY = canvas.height / rect.height;
+    var canvasX = (clientX - rect.left) * scaleX;
+    var canvasY = (clientY - rect.top) * scaleY;
+
+    var hitCard = null;
+    var hitIndex = -1;
+    for (var i = 0; i < cards.length; i++) {
+      var card = cards[i];
+      var pos = getCardPos(card);
       if (
-        canvasX >= x &&
-        canvasX <= x + cardSize &&
-        canvasY >= y &&
-        canvasY <= y + cardSize
+        canvasX >= pos.x &&
+        canvasX <= pos.x + cardSize &&
+        canvasY >= pos.y &&
+        canvasY <= pos.y + cardSize
       ) {
-        return { card, index: i };
+        hitCard = card;
+        hitIndex = i;
+        break;
       }
     }
-    return null;
-  }
 
-  function handleClick(e) {
-    if (lockBoard) return;
-    const clientX = e.clientX !== undefined ? e.clientX : (e.touches && e.touches[0].clientX);
-    const clientY = e.clientY !== undefined ? e.clientY : (e.touches && e.touches[0].clientY);
-    if (clientX === undefined || clientY === undefined) return;
+    if (hitCard === null) return;
 
-    const result = getCardAtPosition(clientX, clientY);
-    if (!result) return;
+    if (hitCard.state !== 'back') return;
+    if (flipped.indexOf(hitIndex) !== -1) return;
 
-    const { card, index } = result;
-
-    if (card.state !== 'back') return;
-    if (flipped.indexOf(index) !== -1) return;
-
-    card.state = 'flipped';
-    flipped.push(index);
+    hitCard.state = 'flipped';
+    flipped.push(hitIndex);
     render();
 
     if (flipped.length === 2) {
       steps++;
       stepsEl.textContent = String(steps);
-      lockBoard = true;
-      const [a, b] = flipped;
+      isLocked = true;
+      var a = flipped[0];
+      var b = flipped[1];
       if (cards[a].value === cards[b].value) {
         setTimeout(function () {
           cards[a].state = 'matched';
           cards[b].state = 'matched';
           matchedCount += 2;
           flipped = [];
-          lockBoard = false;
+          isLocked = false;
           render();
           if (matchedCount === TOTAL) {
             handleGameComplete();
@@ -265,7 +272,7 @@
           cards[a].state = 'back';
           cards[b].state = 'back';
           flipped = [];
-          lockBoard = false;
+          isLocked = false;
           render();
         }, FLIP_DELAY);
       }
@@ -273,8 +280,13 @@
   }
 
   function handleGameComplete() {
-    let isNewRecord = false;
-    if (bestSteps === null || steps < bestSteps) {
+    var isNewRecord = false;
+    if (bestSteps === null) {
+      bestSteps = steps;
+      saveBestSteps(bestSteps);
+      bestEl.textContent = String(bestSteps);
+      isNewRecord = true;
+    } else if (steps < bestSteps) {
       bestSteps = steps;
       saveBestSteps(bestSteps);
       bestEl.textContent = String(bestSteps);
